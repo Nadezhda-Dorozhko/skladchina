@@ -3,6 +3,7 @@ const http = require("http");
 const express = require("express");
 const { Server } = require("socket.io");
 const cors = require("cors");
+const mongoose = require("mongoose");
 const connectDB = require("./config/db");
 const authRouter = require("./routes/auth");
 const purchasesRouter = require("./routes/purchases");
@@ -18,7 +19,7 @@ for (const name of ["MONGO_URI", "JWT_SECRET"]) {
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
-app.set("io", io); // доступ к io из REST-обработчиков (req.app.get("io"))
+app.set("io", io);
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
@@ -27,6 +28,14 @@ app.use(express.json());
 app.use((req, res, next) => {
   console.log(`${new Date().toISOString()} ${req.method} ${req.url}`);
   next();
+});
+
+app.get("/health", (req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  res.status(dbReady ? 200 : 503).json({
+    status: dbReady ? "ok" : "db_unavailable",
+    uptime: Math.round(process.uptime()),
+  });
 });
 
 app.get("/", (req, res) => {

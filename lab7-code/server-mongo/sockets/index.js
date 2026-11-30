@@ -6,15 +6,12 @@ const Message = require("../models/Message");
 const HISTORY_LIMIT = 50;
 const roomName = (purchaseId) => `purchase:${purchaseId}`;
 
-// Список пользователей комнаты: у каждого сокета свой id,
-// поэтому один человек в двух вкладках отображается дважды
 async function getRoomUsers(io, purchaseId) {
   const sockets = await io.in(roomName(purchaseId)).fetchSockets();
   return sockets.map((s) => ({ socketId: s.id, email: s.data.user.email }));
 }
 
 function initSockets(io) {
-  // Проверка JWT при установлении соединения (handshake)
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error("Требуется авторизация"));
@@ -30,12 +27,9 @@ function initSockets(io) {
     const user = socket.data.user;
     console.log(`Подключился ${user.email} (${socket.id})`);
 
-    // Всем остальным - сообщение о подключении, всем - новое число онлайн
     socket.broadcast.emit("system", `${user.email} подключился`);
     io.emit("online", io.sockets.sockets.size);
 
-    // ---------- Комнаты ----------
-    // Клиент -> сервер: room:join. Ответ приходит в callback (acknowledgement)
     socket.on("room:join", async (purchaseId, ack) => {
       try {
         if (!mongoose.isValidObjectId(purchaseId)) {
@@ -51,7 +45,6 @@ function initSockets(io) {
           text: `${user.email} вошёл в чат`,
         });
 
-        // История из MongoDB: последние сообщения в хронологическом порядке
         const history = (
           await Message.find({ purchase: purchaseId })
             .sort({ createdAt: -1 })
@@ -76,7 +69,6 @@ function initSockets(io) {
       io.to(roomName(purchaseId)).emit("room:users", users);
     });
 
-    // ---------- Сообщения чата ----------
     socket.on("chat:message", async ({ purchaseId, text } = {}, ack) => {
       try {
         if (!socket.rooms.has(roomName(purchaseId))) {
@@ -98,7 +90,6 @@ function initSockets(io) {
       }
     });
 
-    // Индикатор набора текста: отправляется всем в комнате, кроме автора
     socket.on("chat:typing", ({ purchaseId, isTyping } = {}) => {
       socket.to(roomName(purchaseId)).emit("chat:typing", {
         email: user.email,
@@ -106,7 +97,6 @@ function initSockets(io) {
       });
     });
 
-    // ---------- Приватные сообщения по socket.id ----------
     socket.on("private:message", ({ to, text } = {}, ack) => {
       const body = String(text ?? "").trim();
       if (!body || !io.sockets.sockets.has(to)) {
@@ -119,18 +109,18 @@ function initSockets(io) {
         text: body,
         at: new Date().toISOString(),
       };
-      io.to(to).emit("private:message", payload); // получателю
-      socket.emit("private:message", payload); // копия отправителю
+      io.to(to).emit("private:message", payload);
+      socket.emit("private:message", payload);
       ack?.({ ok: true });
     });
 
-    // ---------- Отключение ----------
-    // В "disconnecting" сокет ещё состоит в комнатах - можно сообщить им
     let rooms = [];
     socket.on("disconnecting", () => {
       rooms = [...socket.rooms].filter((r) => r.startsWith("purchase:"));
       for (const room of rooms) {
-        socket.to(room).emit("room:system", { text: `${user.email} отключился` });
+        socket
+          .to(room)
+          .emit("room:system", { text: `${user.email} отключился` });
       }
     });
 
@@ -138,7 +128,7 @@ function initSockets(io) {
       console.log(`Отключился ${user.email} (${socket.id})`);
       io.emit("system", `${user.email} отключился`);
       io.emit("online", io.sockets.sockets.size);
-      // сокет уже вышел из комнат - рассылаем обновлённые списки
+
       for (const room of rooms) {
         const purchaseId = room.replace("purchase:", "");
         io.to(room).emit("room:users", await getRoomUsers(io, purchaseId));

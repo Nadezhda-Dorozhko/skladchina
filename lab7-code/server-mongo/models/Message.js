@@ -1,8 +1,5 @@
 const mongoose = require("mongoose");
 
-// Сообщение чата складчины. Хранится в отдельной коллекции messages,
-// связь с складчиной - ссылка на её _id (история может быть большой,
-// поэтому во вложенный массив документа Purchase она не кладётся)
 const messageSchema = new mongoose.Schema(
   {
     purchase: {
@@ -21,7 +18,6 @@ const messageSchema = new mongoose.Schema(
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 
-// Выборка последних сообщений складчины идёт по этому индексу
 messageSchema.index({ purchase: 1, createdAt: -1 });
 
 messageSchema.set("toJSON", {

@@ -16,7 +16,7 @@ async function getAllPurchases(req, res, next) {
       .trim()
       .toLowerCase();
     if (search) filter.title = { $regex: escapeRegex(search), $options: "i" };
-    if (tag) filter.tags = tag; // совпадение с любым элементом массива
+    if (tag) filter.tags = tag;
 
     const purchases = await Purchase.find(filter).sort({ createdAt: -1 });
     res.status(200).json(purchases);
@@ -75,8 +75,8 @@ async function updatePurchase(req, res, next) {
     if (tags !== undefined) changes.tags = tags;
 
     const purchase = await Purchase.findByIdAndUpdate(req.params.id, changes, {
-      new: true, // вернуть документ после обновления
-      runValidators: true, // проверять схему и при обновлении
+      new: true,
+      runValidators: true,
     });
     if (!purchase) return notFound(res, req.params.id);
     res.status(200).json(purchase);
@@ -95,11 +95,6 @@ async function deletePurchase(req, res, next) {
   }
 }
 
-// ---------- Вложенные структуры: участники ----------
-
-// POST /purchases/:id/participants
-// $push добавляет участника в массив, $inc увеличивает собранную сумму -
-// всё одним атомарным запросом (в SQL это INSERT в другую таблицу + UPDATE)
 async function addParticipant(req, res, next) {
   try {
     const name = String(req.body.name ?? "").trim();
@@ -129,9 +124,6 @@ async function addParticipant(req, res, next) {
   }
 }
 
-// PATCH /purchases/:id/participants/:participantId/contribution
-// Тело: { "amount": 500 } - участник доплачивает.
-// Позиционный оператор $ обновляет именно найденный элемент массива.
 async function increaseContribution(req, res, next) {
   try {
     const amount = Number(req.body.amount);
@@ -167,8 +159,6 @@ async function increaseContribution(req, res, next) {
   }
 }
 
-// DELETE /purchases/:id/participants/:participantId
-// $pull удаляет элемент из массива, взнос вычитается из собранной суммы
 async function removeParticipant(req, res, next) {
   try {
     const { id, participantId } = req.params;
